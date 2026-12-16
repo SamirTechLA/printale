@@ -774,6 +774,27 @@ document.getElementById('prepare-parent-proof').addEventListener('click', async 
   } catch (error) { printRouteStatus.textContent = error.message || 'The parent proof could not be created.'; }
   finally { button.disabled = false; }
 });
+document.getElementById('admin-export-book').addEventListener('click', async () => {
+  const status = document.getElementById('admin-export-status');
+  const button = document.getElementById('admin-export-book');
+  if (bookSceneArt.length !== 6 || !coloringSceneArt) { status.textContent = 'Finish generating the illustrated book first.'; return; }
+  const password = window.prompt('Enter the administrator password to download the A4 review PDF.');
+  if (!password) return;
+  button.disabled = true;
+  status.textContent = 'Preparing the A4 review PDF…';
+  try {
+    const response = await fetch('/api/admin/book-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Printale-Admin-Password': password }, body: JSON.stringify({ title: document.getElementById('generated-story-title').textContent, hero: state.name, story: document.getElementById('generated-story-text').textContent, scenes: bookSceneArt, coloring: coloringSceneArt }) });
+    if (!response.ok) { const result = await response.json(); throw new Error(result.error || 'Could not generate the PDF.'); }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'printale-admin-a4-review.pdf';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status.textContent = 'Downloaded for admin review. The current images are not print resolution.';
+  } catch (error) { status.textContent = error.message || 'Could not generate the PDF.'; }
+  finally { button.disabled = false; }
+});
 document.getElementById('complete-demo').addEventListener('click', () => successDialog.showModal());
 document.getElementById('close-success').addEventListener('click', () => successDialog.close());
 const flightPreviewButton = document.getElementById('preview-flight');

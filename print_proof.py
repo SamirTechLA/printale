@@ -9,8 +9,8 @@ from reportlab.lib.units import mm
 payload = json.load(sys.stdin)
 out = payload['output']
 os.makedirs(os.path.dirname(out), exist_ok=True)
-page_width = float(payload.get('pageWidthMm', 203.2)) * mm
-page_height = float(payload.get('pageHeightMm', 203.2)) * mm
+page_width = float(payload.get('pageWidthMm', 210)) * mm
+page_height = float(payload.get('pageHeightMm', 297)) * mm
 book = canvas.Canvas(out, pagesize=(page_width, page_height))
 book.setTitle(payload.get('title', 'PrinTale parent proof'))
 navy, cream, coral = HexColor('#173452'), HexColor('#fffaf0'), HexColor('#f27c6e')
@@ -53,12 +53,20 @@ def image(data):
     try: return ImageReader(io.BytesIO(base64.b64decode(data.split(',', 1)[1])))
     except Exception: return None
 
+def begin_page():
+    # Use a fixed-width coordinate system while respecting the actual page ratio.
+    book.setFillColor(cream)
+    book.rect(0, 0, page_width, page_height, fill=1, stroke=0)
+    scale = page_width / 576
+    book.scale(scale, scale)
+    return page_height / scale
+
 def cover(page, heading, copy='', art=''):
-    book.setFillColor(cream); book.rect(0, 0, 576, 576, fill=1, stroke=0)
+    height = begin_page()
     pic = image(art)
     if pic:
-        book.drawImage(pic, 0, 150, 576, 426, preserveAspectRatio=True, anchor='c', mask='auto')
-    book.setFillColor(navy); book.setFont(bold_font_name, 8); book.drawString(36, 542, clean(page))
+        book.drawImage(pic, 36, 170, 504, height - 220, preserveAspectRatio=True, anchor='c', mask='auto')
+    book.setFillColor(navy); book.setFont(bold_font_name, 8); book.drawString(36, height - 34, clean(page))
     if not pic:
         # Story pages use centered, generous type so the parent proof remains
         # easy to read and never looks like an unfinished blank page.
@@ -66,7 +74,7 @@ def cover(page, heading, copy='', art=''):
         copy_lines = lines(copy, text_font_name, 16, 470)
         if len(copy_lines) < 5: copy_lines += [''] * (5 - len(copy_lines))
         block_height = len(heading_lines) * 29 + 18 + len(copy_lines) * 23
-        y = (576 + block_height) / 2
+        y = (height + block_height) / 2
         book.setFont(bold_font_name, 23)
         for line in heading_lines: book.drawString(53, y, line); y -= 29
         y -= 18; book.setFont(text_font_name, 16)
@@ -78,14 +86,15 @@ def cover(page, heading, copy='', art=''):
         for line in heading_lines: book.drawString(36, y, line); y -= 29
         book.setFont(text_font_name, 12)
         for line in lines(copy, text_font_name, 12, 500)[:3]: book.drawString(36, y - 10, line); y -= 16
-    book.setFillColor(coral); book.setFont(bold_font_name, 8); book.drawRightString(540, 28, 'LOW-RES PARENT PROOF - NOT FOR PRINT')
+    label = 'ADMIN REVIEW COPY - NOT PRINT READY' if payload.get('adminExport') else 'LOW-RES PARENT PROOF - NOT FOR PRINT'
+    book.setFillColor(coral); book.setFont(bold_font_name, 8); book.drawRightString(540, 28, label)
     book.showPage()
 
 def art_page(art):
     # Artwork pages stay clean: the story appears only on the facing text page.
-    book.setFillColor(cream); book.rect(0, 0, 576, 576, fill=1, stroke=0)
+    height = begin_page()
     pic = image(art)
-    if pic: book.drawImage(pic, 0, 0, 576, 576, preserveAspectRatio=True, anchor='c', mask='auto')
+    if pic: book.drawImage(pic, 36, 36, 504, height - 72, preserveAspectRatio=True, anchor='c', mask='auto')
     book.showPage()
 
 title = payload.get('title', 'A PrinTale adventure')
