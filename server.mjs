@@ -393,7 +393,7 @@ createServer(async (request, response) => {
         const payload = JSON.parse(body);
         const title = String(payload.title || '').trim().slice(0, 90);
         const hero = String(payload.hero || '').trim().slice(0, 60);
-        const story = String(payload.story || '').trim().slice(0, 1500);
+        const story = String(payload.story || '').trim().slice(0, 2600);
         const scenes = Array.isArray(payload.scenes) ? payload.scenes.slice(0, 6).map((value) => String(value || '')) : [];
         const coloring = String(payload.coloring || '');
         if (!title || !story || scenes.length < 6 || !coloring) return sendJson(response, 400, { error: 'Finish and approve the complete illustrated book before creating checkout.' });
@@ -481,7 +481,7 @@ createServer(async (request, response) => {
         const payload = JSON.parse(body);
         const title = String(payload.title || '').slice(0, 90);
         const hero = String(payload.hero || '').slice(0, 60);
-        const story = String(payload.story || '').slice(0, 1500);
+        const story = String(payload.story || '').slice(0, 2600);
         if (!title || !story) return sendJson(response, 400, { error: 'Finish the story draft before creating a parent proof.' });
         const scenes = Array.isArray(payload.scenes) ? payload.scenes.slice(0, 6).map((value) => String(value || '')) : [];
         const coloring = String(payload.coloring || '');

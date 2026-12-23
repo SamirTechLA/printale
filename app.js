@@ -184,6 +184,11 @@ document.querySelectorAll('[data-next]').forEach((button) => button.addEventList
     document.getElementById('voice-parent-consent').hidden = false;
     return;
   }
+  if (nextStep === 4 && !hasCompleteProof()) {
+    coverArtStatus.textContent = 'Finish creating all illustrations before continuing to print review.';
+    document.getElementById('retry-book-art').hidden = false;
+    return;
+  }
   if (nextStep !== 3) return showStep(nextStep);
   const storyIdea = idea.value.trim() || `${state.name} solves the Missing Birthday Cake Mystery with a friendly dog and robot.`;
   button.disabled = true;
@@ -194,6 +199,9 @@ document.querySelectorAll('[data-next]').forEach((button) => button.addEventList
     .then(async (response) => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Story generation could not start.');
+      bookSceneArt = [];
+      coloringSceneArt = '';
+      pendingProofArt = null;
       document.getElementById('generated-story-title').textContent = result.title;
       document.getElementById('generated-story-heading').textContent = result.title;
       document.getElementById('parent-cover-title').textContent = result.title;
@@ -436,6 +444,15 @@ const parentCoverArt = document.getElementById('parent-cover-art');
 const storySceneArt = document.getElementById('story-scene-art');
 let bookSceneArt = [];
 let coloringSceneArt = '';
+let pendingProofArt = null;
+let proofGenerationInFlight = false;
+const retryBookArt = document.getElementById('retry-book-art');
+function currentProofIdentity() {
+  return JSON.stringify([document.getElementById('generated-story-title').textContent, document.getElementById('generated-story-text').textContent, state.name]);
+}
+function hasCompleteProof() {
+  return bookSceneArt.length === 6 && bookSceneArt.every((image) => typeof image === 'string' && image.startsWith('data:image/')) && coloringSceneArt.startsWith('data:image/');
+}
 const proofCache = { database: 'storyspark-private-proof', store: 'book-art', key: 'current-proof' };
 function openProofDatabase() {
   return new Promise((resolve, reject) => {
@@ -451,7 +468,7 @@ async function saveProofArt() {
   try {
     const database = await openProofDatabase();
     const transaction = database.transaction(proofCache.store, 'readwrite');
-    transaction.objectStore(proofCache.store).put({ scenes: bookSceneArt, coloring: coloringSceneArt }, proofCache.key);
+    transaction.objectStore(proofCache.store).put({ identity: currentProofIdentity(), scenes: bookSceneArt, coloring: coloringSceneArt }, proofCache.key);
     transaction.oncomplete = () => database.close();
   } catch {
     // The live proof remains usable when private browser storage is unavailable.
@@ -464,7 +481,7 @@ async function restoreProofArt() {
     const request = transaction.objectStore(proofCache.store).get(proofCache.key);
     request.onsuccess = () => {
       const proof = request.result;
-      if (!proof) return;
+      if (!proof || proof.identity !== currentProofIdentity() || proofGenerationInFlight) return;
       bookSceneArt = Array.isArray(proof.scenes) ? proof.scenes : [];
       coloringSceneArt = proof.coloring || '';
       const title = document.getElementById('generated-story-title').textContent;
@@ -560,7 +577,10 @@ function turnReader(direction) {
 }
 document.querySelectorAll('.mini-book-page').forEach((page) => page.addEventListener('click', () => { readerSpread = 0; paintReader(); bookPreviewDialog.showModal(); }));
 document.getElementById('open-book-preview').addEventListener('click', () => { readerSpread = 0; paintReader(); bookPreviewDialog.showModal(); });
-document.querySelector('.open-book-proof-now').addEventListener('click', () => { readerSpread = 0; paintReader(); bookPreviewDialog.showModal(); });
+document.querySelector('.open-book-proof-now').addEventListener('click', () => {
+  if (!hasCompleteProof()) { coverArtStatus.textContent = 'Finish creating all illustrations before opening the full book.'; retryBookArt.hidden = false; return; }
+  readerSpread = 0; paintReader(); bookPreviewDialog.showModal();
+});
 document.getElementById('close-book-preview').addEventListener('click', () => bookPreviewDialog.close());
 document.getElementById('reader-next').addEventListener('click', () => turnReader('next'));
 document.getElementById('reader-back').addEventListener('click', () => turnReader('back'));
@@ -571,6 +591,7 @@ function buildIllustrationDirection() {
   return `Warm, joyful, child-safe picture-book art for ages ${state.age}. Adventure: ${adventure}. Tone: ${selectedMoods}. Keep the hero expressive, the setting inviting, and the visual storytelling clear.`;
 }
 async function createFullProof() {
+  if (proofGenerationInFlight) return;
   const direction = coverDirection.value.trim();
   const story = document.getElementById('generated-story-text').textContent;
   const title = document.getElementById('generated-story-title').textContent;
@@ -597,17 +618,23 @@ async function createFullProof() {
     `FINAL SCENE. ${storyPromise} Beat: ${moments[4].slice(0, 130)}. ${artBrief} Show the gentle happy ending with the same hero and story world.`,
     `BACK COVER. ${storyPromise} ${artBrief} Show one small, peaceful closing moment with the same hero and story world. No new characters or unrelated scenery.`,
   ];
-  bookSceneArt = [];
+  const identity = currentProofIdentity();
+  if (!pendingProofArt || pendingProofArt.identity !== identity) pendingProofArt = { identity, scenes: [], coloring: '' };
+  const pending = pendingProofArt;
+  proofGenerationInFlight = true;
+  retryBookArt.hidden = true;
   const totalImages = directions.length + 1;
   setArtGenerationLock(0, 'Preparing your illustrated book…', `Creating 0 of ${totalImages} illustrations. Please keep this page open.`);
   try {
     for (let index = 0; index < directions.length; index += 1) {
+      if (pending.scenes[index]) continue;
       coverArtStatus.textContent = `Creating illustration ${index + 1} of ${directions.length}…`;
       setArtGenerationLock((index / totalImages) * 100, 'Creating your illustrated book…', `Creating illustration ${index + 1} of ${totalImages}.`);
       const response = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: directions[index].slice(0, 320), title, heroImage, heroName: state.name }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Illustration generation could not start.');
-      bookSceneArt.push(result.image);
+      if (typeof result.image !== 'string' || !result.image.startsWith('data:image/')) throw new Error('An illustration was missing from the response.');
+      pending.scenes[index] = result.image;
       setArtGenerationLock(((index + 1) / totalImages) * 100, 'Creating your illustrated book…', `Illustration ${index + 1} of ${totalImages} is ready.`);
     }
     coverArtStatus.textContent = 'Creating the outline coloring page…';
@@ -616,7 +643,11 @@ async function createFullProof() {
     const coloringResponse = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: coloringDirection.slice(0, 320), title, heroImage, heroName: state.name }) });
     const coloringResult = await coloringResponse.json();
     if (!coloringResponse.ok) throw new Error(coloringResult.error || 'Coloring page generation could not start.');
-    coloringSceneArt = coloringResult.image;
+    if (typeof coloringResult.image !== 'string' || !coloringResult.image.startsWith('data:image/')) throw new Error('The coloring page was missing from the response.');
+    pending.coloring = coloringResult.image;
+    bookSceneArt = pending.scenes.slice();
+    coloringSceneArt = pending.coloring;
+    pendingProofArt = null;
     setArtGenerationLock(100, 'Your illustrated book is ready', 'Opening the parent preview…');
     parentCoverArt.style.backgroundImage = `linear-gradient(180deg,rgba(22,47,77,0) 42%,rgba(22,47,77,.18)),url("${bookSceneArt[0]}")`;
     storySceneArt.src = bookSceneArt[1];
@@ -627,11 +658,15 @@ async function createFullProof() {
     readerSpread = 0;
     paintReader();
   } catch (error) {
-    coverArtStatus.textContent = error.message || 'The full book proof could not be completed.';
+    coverArtStatus.textContent = `${error.message || 'The full book proof could not be completed.'} Your completed illustrations are kept in this tab. Choose Continue to retry the remaining pages.`;
+    retryBookArt.hidden = false;
+    if (hasCompleteProof()) coverArtStatus.textContent += ' Your previous completed book remains available.';
   } finally {
+    proofGenerationInFlight = false;
     clearArtGenerationLock();
   }
 }
+retryBookArt.addEventListener('click', createFullProof);
 document.getElementById('rebuild-full-proof').addEventListener('click', createFullProof);
 const replacementPage = document.getElementById('replacement-page');
 const generateSingleReplacement = document.getElementById('generate-single-replacement');
@@ -684,32 +719,8 @@ document.getElementById('show-coloring').addEventListener('click', () => colorin
 document.querySelector('.modal-close').addEventListener('click', () => coloringDialog.close());
 document.getElementById('print-coloring').addEventListener('click', () => window.print());
 const successDialog = document.getElementById('success-dialog');
-const printProvider = document.getElementById('print-provider');
-const printRouteCopy = document.getElementById('print-route-copy');
-const printRouteNote = document.getElementById('print-route-note');
 const printRouteStatus = document.getElementById('print-route-status');
-function updatePrintRoute() {
-  const peecho = printProvider.value === 'peecho';
-  const peechoCheckoutButton = document.getElementById('open-peecho-checkout');
-  const peechoCheckoutLink = document.getElementById('peecho-checkout-link');
-  printRouteCopy.textContent = peecho
-    ? 'Peecho is the direct print-on-demand route for a parent-approved personalized book.'
-    : 'Amazon KDP is for a separate, manually published retail edition - it is not the parent checkout route.';
-  printRouteNote.textContent = peecho
-    ? 'Peecho collects payment and delivery details in its own secure checkout. PrinTale does not collect card or address details.'
-    : 'PrinTale can prepare a print-ready package for manual KDP upload. It cannot automatically submit to KDP.';
-  document.getElementById('prepare-print-package').textContent = peecho
-    ? 'Check Peecho sandbox setup'
-    : 'Prepare KDP handoff';
-  peechoCheckoutButton.hidden = !peecho;
-  if (!peecho) peechoCheckoutLink.hidden = true;
-  localStorage.setItem('storyspark-print-provider', printProvider.value);
-}
-printProvider.value = localStorage.getItem('storyspark-print-provider') || 'peecho';
-updatePrintRoute();
-printProvider.addEventListener('change', updatePrintRoute);
 document.getElementById('prepare-print-package').addEventListener('click', async () => {
-  if (printProvider.value === 'peecho') {
     const button = document.getElementById('prepare-print-package');
     button.disabled = true;
     printRouteStatus.textContent = 'Checking the private Peecho setup…';
@@ -729,9 +740,6 @@ document.getElementById('prepare-print-package').addEventListener('click', async
     } catch (error) {
       printRouteStatus.textContent = error.message || 'Peecho setup could not be checked.';
     } finally { button.disabled = false; }
-  } else {
-    printRouteStatus.textContent = 'KDP export is selected. The next build creates a print-ready PDF and metadata package for manual KDP upload - no book is submitted automatically.';
-  }
 });
 document.getElementById('open-peecho-checkout').addEventListener('click', async () => {
   const button = document.getElementById('open-peecho-checkout');
