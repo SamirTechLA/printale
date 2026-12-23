@@ -203,6 +203,29 @@ function decodeImageDataUrl(imageDataUrl) {
   return { type: match[1], image };
 }
 
+function cleanColoringImage(encodedImage) {
+  const python = process.env.STORYSPARK_PYTHON || (process.platform === 'win32'
+    ? 'C:\\Users\\sciampa\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\python\\python.exe'
+    : 'python3');
+  return new Promise((resolve, reject) => {
+    const child = spawn(python, [join(root, 'coloring_lineart.py')], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const chunks = [];
+    let errors = '';
+    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    child.stderr.on('data', (chunk) => { errors += chunk; });
+    child.on('error', () => reject(new Error('Coloring-page cleanup could not start.')));
+    child.stdin.on('error', () => {});
+    child.on('close', (code) => {
+      if (code !== 0 || !chunks.length) {
+        console.error('Coloring-page cleanup failed:', errors.slice(0, 500));
+        return reject(new Error('Coloring-page cleanup failed. Please try again.'));
+      }
+      resolve(Buffer.concat(chunks).toString('base64'));
+    });
+    child.stdin.end(Buffer.from(encodedImage, 'base64'));
+  });
+}
+
 async function imageServiceError(response, action) {
   let detail = '';
   try {
@@ -272,7 +295,8 @@ async function generateArt(direction, title, heroImage, heroName) {
     if (!response.ok) throw new Error(await imageServiceError(response, 'coloring-page'));
     const image = (await response.json()).data?.[0];
     if (!image?.b64_json) throw new Error('The illustration service returned no coloring page.');
-    return { image: `data:image/png;base64,${image.b64_json}` };
+    const lineart = await cleanColoringImage(image.b64_json);
+    return { image: `data:image/png;base64,${lineart}` };
   }
   const prompt = heroImage
     ? `The supplied image is a fictional cartoon character reference. Use it as the main character in one warm, polished children's storybook illustration. This hero is named ${heroName || 'the child'}; preserve only the fictional character's face, hair, clothing style, colors, and proportions consistently. ${childSafeStorybookContext} Required scene brief: ${direction}. ${artworkRules} Use a flat hand-drawn cartoon style with bold clean outlines, simple child-friendly shapes, and gentle color. Never make it photorealistic or painterly. If the brief is FRONT COVER, reserve the upper 30% as a calm open background for the separately typeset title; keep the characters and action below it.`
