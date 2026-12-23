@@ -696,10 +696,15 @@ generateSingleReplacement.addEventListener('click', async () => {
   generateSingleReplacement.disabled = true;
   document.getElementById('rebuild-full-proof').disabled = true;
   const isColoring = page >= 11 && page <= 19;
+  const storySentences = story.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((sentence) => sentence.trim()).filter(Boolean) || [story];
+  const momentIndex = Math.min(4, Math.floor((page - 11) * 5 / 9));
+  const momentStart = Math.floor(momentIndex * storySentences.length / 5);
+  const momentEnd = Math.max(momentStart + 1, Math.floor((momentIndex + 1) * storySentences.length / 5));
+  const coloringMoment = storySentences.slice(momentStart, momentEnd).join(' ') || story;
   replacementStatus.textContent = `Creating one replacement for ${isColoring ? `coloring page ${page}` : pageNames[page]}…`;
   try {
     const singleDirection = isColoring
-      ? `[COLORING] ${storyPromise} Coloring scene: ${story.slice(-150)}. ${artBrief}`
+      ? `[COLORING] ${storyPromise} Coloring scene ${page - 10} of 9: ${coloringMoment.slice(0, 140)}. ${artBrief}`
       : `${storyPromise} ${pageNames[page]}. Story context: ${story.slice(0, 140)}. ${artBrief} Keep the same hero, clothes, supporting characters, and story world. ${page === 5 ? 'Show a peaceful closing moment only. No new characters or unrelated scenery.' : ''}`;
     const response = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: singleDirection.slice(0, 320), title, heroImage, heroName: state.name }) });
     const result = await response.json();
