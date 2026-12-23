@@ -110,8 +110,10 @@ cover('02 · CHAPTER ONE', title, chunks[0], '')
 for n in range(4):
     art_page(scenes[n + 1] if len(scenes) > n + 1 else '')
     cover(f'{n * 2 + 4:02d} · THE ADVENTURE', title, chunks[n + 1], '')
-art_page(payload.get('coloring', ''))
-cover('12 · BACK COVER', 'The end - and the next adventure', 'A PrinTale keepsake for ' + hero, scenes[5] if len(scenes)>5 else '')
-for number in range(13, max(13, int(payload.get('pageCount', 12)) + 1)):
-    cover(f'{number:02d} · PRIN TALE', 'A new adventure is waiting', 'This page completes the selected print format.', '')
+coloring_pages = payload.get('coloring') or []
+if not isinstance(coloring_pages, list) or len(coloring_pages) != 9:
+    raise ValueError('A complete book requires nine coloring pages.')
+for coloring in coloring_pages:
+    art_page(coloring)
+cover('20 · BACK COVER', 'The end - and the next adventure', 'A PrinTale keepsake for ' + hero, scenes[5] if len(scenes)>5 else '')
 book.save()

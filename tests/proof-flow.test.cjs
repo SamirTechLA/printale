@@ -19,7 +19,7 @@ test('a failed illustration can be retried without losing finished pages or mixi
     customAvatarChoice: { dataset: {}, classList: { contains: () => false } },
     customAvatarPhoto: { src: '' }, photoUpload: { files: [] },
     voiceStoryIdea: { value: 'A new adventure' }, state: { name: 'Alex' },
-    bookSceneArt: ['old'], coloringSceneArt: '', pendingProofArt: null,
+    bookSceneArt: ['old'], coloringSceneArt: [], pendingProofArt: null,
     proofGenerationInFlight: false, retryBookArt: { hidden: true },
     parentCoverArt: { style: {} }, storySceneArt: {}, readerSpread: 0,
     currentProofIdentity: () => JSON.stringify(['New story', nodes['generated-story-text'].textContent, 'Alex']),
@@ -38,8 +38,9 @@ test('a failed illustration can be retried without losing finished pages or mixi
   assert.equal(context.pendingProofArt.scenes.length, 2);
   assert.deepEqual(context.bookSceneArt, ['old']);
   await context.createFullProof();
-  assert.equal(calls, 8); // two successful pages, one failure, five remaining requests
+  assert.equal(calls, 16); // 15 illustrations plus one failed request
   assert.equal(context.bookSceneArt.length, 6);
+  assert.equal(context.coloringSceneArt.length, 9);
   assert.equal(context.bookSceneArt[0], 'data:image/png;base64,1');
   assert.equal(context.bookSceneArt[1], 'data:image/png;base64,2');
   assert.equal(context.pendingProofArt, null);

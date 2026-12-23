@@ -158,6 +158,7 @@ async function createPeechoCheckout(payload) {
   const config = peechoConfig();
   if (!Number.isFinite(config.width) || !Number.isFinite(config.height) || !Number.isInteger(config.pages) || config.pages < 20) throw new Error('Set a valid Peecho book size and page count (at least 20 pages) in .env.');
   if (config.width !== 210 || config.height !== 297) throw new Error('The storybook uses A4 portrait. Configure the Peecho offering for 210 × 297 mm before opening checkout.');
+  if (config.pages !== 20) throw new Error('The storybook contains 20 pages. Set PEECHO_BOOK_PAGE_COUNT=20 for this offering.');
   const pdf = await createPdf(payload, 'peecho', { publicFile: true, pageWidthMm: config.width, pageHeightMm: config.height, pageCount: config.pages, productionFile: true });
   const sourceUrl = `${config.publicBaseUrl}${pdf.path}`;
   const reference = `printale-${randomUUID()}`;
@@ -250,8 +251,8 @@ async function generateArt(direction, title, heroImage, heroName) {
   const artworkRules = imageProductionRules;
   if (coloringPage) {
     const prompt = heroImage
-      ? `The supplied image is a fictional cartoon character reference for a professionally composed PrinTale coloring-book scene. This hero is named ${heroName || 'the child'}; preserve only the fictional character's face, hair, clothing style, and proportions. ${childSafeStorybookContext} Required story context: ${cleanDirection}. ${artworkRules} Use clean black ink outlines only on pure white: no color, fills, shading, gray, texture, border, frame, or text. Draw one clear, content-specific final story moment with the relevant supporting character or prop from the required topic. Use large closed shapes and generous open areas for a child to color. Never make a doodle sheet, collage, generic symbols, or unrelated scene.`
-      : `Create one professionally composed PrinTale coloring-book scene. The hero is named ${heroName || 'the child'}. ${childSafeStorybookContext} Required story context: ${cleanDirection}. ${artworkRules} Use clean black ink outlines only on pure white: no color, fills, shading, gray, texture, border, frame, or text. Draw one clear, content-specific final story moment with the relevant supporting character or prop from the required topic. Use large closed shapes and generous open areas for a child to color. Never make a doodle sheet, collage, generic symbols, or unrelated scene.`;
+      ? `The supplied image is a fictional cartoon character reference for a professionally composed PrinTale coloring-book scene. This hero is named ${heroName || 'the child'}; preserve only the fictional character's face, hair, clothing style, and proportions. ${childSafeStorybookContext} Required story context: ${cleanDirection}. ${artworkRules} Use clean black ink outlines only on pure white: no color, fills, shading, gray, texture, border, frame, or text. Draw the specified story moment with the relevant supporting character or prop from the required topic. Use large closed shapes and generous open areas for a child to color. Never make a doodle sheet, collage, generic symbols, or unrelated scene.`
+      : `Create one professionally composed PrinTale coloring-book scene. The hero is named ${heroName || 'the child'}. ${childSafeStorybookContext} Required story context: ${cleanDirection}. ${artworkRules} Use clean black ink outlines only on pure white: no color, fills, shading, gray, texture, border, frame, or text. Draw the specified story moment with the relevant supporting character or prop from the required topic. Use large closed shapes and generous open areas for a child to color. Never make a doodle sheet, collage, generic symbols, or unrelated scene.`;
     const request = heroImage
       ? (() => {
           const hero = decodeImageDataUrl(heroImage);
@@ -342,9 +343,9 @@ createServer(async (request, response) => {
         const hero = String(payload.hero || '').trim().slice(0, 60);
         const story = String(payload.story || '').trim().slice(0, 2600);
         const scenes = Array.isArray(payload.scenes) ? payload.scenes : [];
-        const coloring = String(payload.coloring || '');
-        if (!title || !story || scenes.length !== 6 || !coloring) return sendJson(response, 400, { error: 'Complete all book illustrations before exporting.' });
-        for (const scene of [...scenes, coloring]) decodeImageDataUrl(String(scene));
+        const coloring = Array.isArray(payload.coloring) ? payload.coloring : [];
+        if (!title || !story || scenes.length !== 6 || coloring.length !== 9) return sendJson(response, 400, { error: 'Complete all book illustrations and nine coloring pages before exporting.' });
+        for (const scene of [...scenes, ...coloring]) decodeImageDataUrl(String(scene));
         const pdf = await createPdf({ title, hero, story, scenes, coloring }, 'admin-proofs', { adminExport: true });
         output = pdf.output;
         const bytes = await readFile(output);
@@ -395,8 +396,8 @@ createServer(async (request, response) => {
         const hero = String(payload.hero || '').trim().slice(0, 60);
         const story = String(payload.story || '').trim().slice(0, 2600);
         const scenes = Array.isArray(payload.scenes) ? payload.scenes.slice(0, 6).map((value) => String(value || '')) : [];
-        const coloring = String(payload.coloring || '');
-        if (!title || !story || scenes.length < 6 || !coloring) return sendJson(response, 400, { error: 'Finish and approve the complete illustrated book before creating checkout.' });
+        const coloring = Array.isArray(payload.coloring) ? payload.coloring : [];
+        if (!title || !story || scenes.length !== 6 || coloring.length !== 9 || [...scenes, ...coloring].some((image) => typeof image !== 'string' || !image.startsWith('data:image/'))) return sendJson(response, 400, { error: 'Finish and approve all book illustrations and nine coloring pages before creating checkout.' });
         sendJson(response, 200, await createPeechoCheckout({ title, hero, story, scenes, coloring }));
       } catch (error) { sendJson(response, 502, { error: error instanceof Error ? error.message : 'Peecho checkout could not be created.' }); }
     });
@@ -484,7 +485,8 @@ createServer(async (request, response) => {
         const story = String(payload.story || '').slice(0, 2600);
         if (!title || !story) return sendJson(response, 400, { error: 'Finish the story draft before creating a parent proof.' });
         const scenes = Array.isArray(payload.scenes) ? payload.scenes.slice(0, 6).map((value) => String(value || '')) : [];
-        const coloring = String(payload.coloring || '');
+        const coloring = Array.isArray(payload.coloring) ? payload.coloring : [];
+        if (scenes.length !== 6 || coloring.length !== 9 || [...scenes, ...coloring].some((image) => typeof image !== 'string' || !image.startsWith('data:image/'))) return sendJson(response, 400, { error: 'Complete the illustrated book and nine coloring pages before creating a proof.' });
         const proof = await createParentProof({ title, hero, story, scenes, coloring });
         sendJson(response, 200, { url: proof.path });
       } catch (error) { sendJson(response, 502, { error: error instanceof Error ? error.message : 'The parent PDF proof could not be created.' }); }

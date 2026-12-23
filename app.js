@@ -194,13 +194,13 @@ document.querySelectorAll('[data-next]').forEach((button) => button.addEventList
   button.disabled = true;
   button.textContent = 'Creating story & illustrations…';
   status.textContent = 'Creating a child-safe story and its illustrations…';
-  setArtGenerationLock(0, 'Creating your story…', 'Writing the story and preparing 7 illustrations. Please keep this page open.');
+  setArtGenerationLock(0, 'Creating your story…', 'Writing the story and preparing 15 illustrations. Please keep this page open.');
   fetch('/api/generate-story', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idea: storyIdea, heroName: state.name, language: state.language }) })
     .then(async (response) => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Story generation could not start.');
       bookSceneArt = [];
-      coloringSceneArt = '';
+      coloringSceneArt = [];
       pendingProofArt = null;
       document.getElementById('generated-story-title').textContent = result.title;
       document.getElementById('generated-story-heading').textContent = result.title;
@@ -435,7 +435,7 @@ voiceStoryButton.addEventListener('click', () => {
 });
 document.getElementById('next-spread').addEventListener('click', (event) => {
   state.spread = state.spread === 5 ? 1 : state.spread + 1;
-  event.currentTarget.previousElementSibling.textContent = state.spread === 1 ? 'Opening spread: pages 2–3 · 12 pages total' : `Preview: interior spread ${state.spread} of 5 · 12 pages total`;
+  event.currentTarget.previousElementSibling.textContent = state.spread === 1 ? 'Opening spread: pages 2–3 · 20 pages total' : `Preview: interior spread ${state.spread} of 5 · 20 pages total`;
   event.currentTarget.textContent = state.spread === 5 ? 'Back to opening spread ↺' : 'Next spread →';
 });
 const coverDirection = document.getElementById('cover-direction');
@@ -443,7 +443,7 @@ const coverArtStatus = document.getElementById('cover-art-status');
 const parentCoverArt = document.getElementById('parent-cover-art');
 const storySceneArt = document.getElementById('story-scene-art');
 let bookSceneArt = [];
-let coloringSceneArt = '';
+let coloringSceneArt = [];
 let pendingProofArt = null;
 let proofGenerationInFlight = false;
 const retryBookArt = document.getElementById('retry-book-art');
@@ -451,7 +451,7 @@ function currentProofIdentity() {
   return JSON.stringify([document.getElementById('generated-story-title').textContent, document.getElementById('generated-story-text').textContent, state.name]);
 }
 function hasCompleteProof() {
-  return bookSceneArt.length === 6 && bookSceneArt.every((image) => typeof image === 'string' && image.startsWith('data:image/')) && coloringSceneArt.startsWith('data:image/');
+  return bookSceneArt.length === 6 && bookSceneArt.every((image) => typeof image === 'string' && image.startsWith('data:image/')) && coloringSceneArt.length === 9 && coloringSceneArt.every((image) => typeof image === 'string' && image.startsWith('data:image/'));
 }
 const proofCache = { database: 'storyspark-private-proof', store: 'book-art', key: 'current-proof' };
 function openProofDatabase() {
@@ -464,7 +464,7 @@ function openProofDatabase() {
   });
 }
 async function saveProofArt() {
-  if (!bookSceneArt.length && !coloringSceneArt) return;
+  if (!bookSceneArt.length && !coloringSceneArt.length) return;
   try {
     const database = await openProofDatabase();
     const transaction = database.transaction(proofCache.store, 'readwrite');
@@ -483,7 +483,7 @@ async function restoreProofArt() {
       const proof = request.result;
       if (!proof || proof.identity !== currentProofIdentity() || proofGenerationInFlight) return;
       bookSceneArt = Array.isArray(proof.scenes) ? proof.scenes : [];
-      coloringSceneArt = proof.coloring || '';
+      coloringSceneArt = Array.isArray(proof.coloring) ? proof.coloring : proof.coloring ? [proof.coloring] : [];
       const title = document.getElementById('generated-story-title').textContent;
       if (bookSceneArt[0]) parentCoverArt.style.backgroundImage = `linear-gradient(180deg,rgba(22,47,77,0) 42%,rgba(22,47,77,.18)),url("${bookSceneArt[0]}")`;
       if (bookSceneArt[1]) { storySceneArt.src = bookSceneArt[1]; storySceneArt.alt = `Opening story illustration for ${title}`; }
@@ -504,9 +504,9 @@ function syncPrintPreview() {
     2: 'Pages 5–6 · middle story scene',
     3: 'Pages 7–8 · later story scene',
     4: 'Pages 9–10 · ending story scene',
-    5: 'Page 12 · back cover',
-    11: 'Page 11 · outline coloring scene',
+    5: 'Page 20 · back cover',
   };
+  for (let page = 11; page <= 19; page += 1) replacementLabels[page] = `Page ${page} · coloring scene`;
   [...document.getElementById('replacement-page').options].forEach((option) => { option.textContent = replacementLabels[option.value] || option.textContent; });
   document.getElementById('print-book-title').textContent = title;
   document.getElementById('print-page-title').textContent = title;
@@ -533,14 +533,17 @@ function readerSpreads() {
     const end = Math.floor((index + 1) * sentences.length / 5);
     return sentences.slice(start, Math.max(start + 1, end)).join(' ') || story;
   });
-  return [
+  const spreads = [
     { left: { label: '01 · COVER', title, caption: `Starring ${state.name}`, art: scene(0) }, right: { label: '02 · CHAPTER ONE', title, copy: chunks[0] } },
     { left: { label: '03 · ILLUSTRATION', title: 'A moment from the story', caption: chunks[0], art: scene(1) }, right: { label: '04 · THE ADVENTURE', title: title, copy: chunks[1] } },
     { left: { label: '05 · ILLUSTRATION', title: 'A moment from the story', caption: chunks[2], art: scene(2) }, right: { label: '06 · THE ADVENTURE', title, copy: chunks[2] } },
     { left: { label: '07 · ILLUSTRATION', title: 'A moment from the story', caption: chunks[3], art: scene(3) }, right: { label: '08 · THE ADVENTURE', title, copy: chunks[3] } },
     { left: { label: '09 · ILLUSTRATION', title: 'The story ending', caption: chunks[4], art: scene(4) }, right: { label: '10 · THE ENDING', title, copy: chunks[4] } },
-    { left: { label: '11 · COLORING PAGE', title: 'Color a scene from the story', caption: 'A clean outline-only scene from this adventure, ready to color.', coloring: true, coloringArt: coloringSceneArt }, right: { label: '12 · BACK COVER', title: 'The end — and the next adventure', caption: `A PrinTale keepsake for ${state.name}.`, art: scene(5), backCover: true } },
   ];
+  const coloringPage = (index) => ({ label: `${11 + index} · COLORING PAGE`, title: 'Color a scene from the story', coloring: true, coloringArt: coloringSceneArt[index] });
+  for (let index = 0; index < 8; index += 2) spreads.push({ left: coloringPage(index), right: coloringPage(index + 1) });
+  spreads.push({ left: coloringPage(8), right: { label: '20 · BACK COVER', title: 'The end — and the next adventure', caption: `A PrinTale keepsake for ${state.name}.`, art: scene(5), backCover: true } });
+  return spreads;
 }
 function coloringLineArt() {
   const dinosaurStory = /dinosaur|dino/i.test(`${document.getElementById('generated-story-title').textContent} ${document.getElementById('generated-story-text').textContent}`);
@@ -563,7 +566,7 @@ function paintReader() {
   };
   paintPage(readerLeft, spread.left);
   paintPage(readerRight, spread.right);
-  const progress = ['Cover + page 2', 'Pages 3–4', 'Pages 5–6', 'Pages 7–8', 'Pages 9–10', 'Coloring page + back cover'];
+  const progress = ['Cover + page 2', 'Pages 3–4', 'Pages 5–6', 'Pages 7–8', 'Pages 9–10', 'Pages 11–12', 'Pages 13–14', 'Pages 15–16', 'Pages 17–18', 'Coloring page 19 + back cover'];
   document.getElementById('reader-progress').textContent = progress[readerSpread];
   document.getElementById('reader-back').disabled = readerSpread === 0;
   document.getElementById('reader-next').textContent = readerSpread === readerSpreads().length - 1 ? 'Back to cover ↺' : 'Turn page →';
@@ -619,11 +622,11 @@ async function createFullProof() {
     `BACK COVER. ${storyPromise} ${artBrief} Show one small, peaceful closing moment with the same hero and story world. No new characters or unrelated scenery.`,
   ];
   const identity = currentProofIdentity();
-  if (!pendingProofArt || pendingProofArt.identity !== identity) pendingProofArt = { identity, scenes: [], coloring: '' };
+  if (!pendingProofArt || pendingProofArt.identity !== identity) pendingProofArt = { identity, scenes: [], coloring: [] };
   const pending = pendingProofArt;
   proofGenerationInFlight = true;
   retryBookArt.hidden = true;
-  const totalImages = directions.length + 1;
+  const totalImages = directions.length + 9;
   setArtGenerationLock(0, 'Preparing your illustrated book…', `Creating 0 of ${totalImages} illustrations. Please keep this page open.`);
   try {
     for (let index = 0; index < directions.length; index += 1) {
@@ -637,16 +640,20 @@ async function createFullProof() {
       pending.scenes[index] = result.image;
       setArtGenerationLock(((index + 1) / totalImages) * 100, 'Creating your illustrated book…', `Illustration ${index + 1} of ${totalImages} is ready.`);
     }
-    coverArtStatus.textContent = 'Creating the outline coloring page…';
-    setArtGenerationLock((directions.length / totalImages) * 100, 'Creating the coloring page…', `Creating illustration ${totalImages} of ${totalImages}.`);
-    const coloringDirection = `[COLORING] ${storyPromise} Final coloring moment: ${(moments[4] || story).slice(0, 150)}. ${artBrief}`;
-    const coloringResponse = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: coloringDirection.slice(0, 320), title, heroImage, heroName: state.name }) });
-    const coloringResult = await coloringResponse.json();
-    if (!coloringResponse.ok) throw new Error(coloringResult.error || 'Coloring page generation could not start.');
-    if (typeof coloringResult.image !== 'string' || !coloringResult.image.startsWith('data:image/')) throw new Error('The coloring page was missing from the response.');
-    pending.coloring = coloringResult.image;
+    for (let index = 0; index < 9; index += 1) {
+      if (pending.coloring[index]) continue;
+      const moment = moments[Math.min(4, Math.floor(index * 5 / 9))] || story;
+      coverArtStatus.textContent = `Creating coloring page ${index + 1} of 9…`;
+      setArtGenerationLock(((directions.length + index) / totalImages) * 100, 'Creating the coloring pages…', `Creating coloring page ${index + 1} of 9.`);
+      const coloringDirection = `[COLORING] ${storyPromise} Scene ${index + 1} of 9: ${moment.slice(0, 140)}. Show a distinct moment or perspective from the story. ${artBrief}`;
+      const coloringResponse = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: coloringDirection.slice(0, 320), title, heroImage, heroName: state.name }) });
+      const coloringResult = await coloringResponse.json();
+      if (!coloringResponse.ok) throw new Error(coloringResult.error || 'Coloring page generation could not start.');
+      if (typeof coloringResult.image !== 'string' || !coloringResult.image.startsWith('data:image/')) throw new Error('A coloring page was missing from the response.');
+      pending.coloring[index] = coloringResult.image;
+    }
     bookSceneArt = pending.scenes.slice();
-    coloringSceneArt = pending.coloring;
+    coloringSceneArt = pending.coloring.slice();
     pendingProofArt = null;
     setArtGenerationLock(100, 'Your illustrated book is ready', 'Opening the parent preview…');
     parentCoverArt.style.backgroundImage = `linear-gradient(180deg,rgba(22,47,77,0) 42%,rgba(22,47,77,.18)),url("${bookSceneArt[0]}")`;
@@ -654,7 +661,7 @@ async function createFullProof() {
     storySceneArt.alt = `Opening story illustration for ${title}`;
     syncPrintPreview();
     saveProofArt();
-    coverArtStatus.textContent = 'Your full illustrated 12-page proof is ready to review.';
+    coverArtStatus.textContent = 'Your full 20-page proof is ready to review, including nine coloring pages.';
     readerSpread = 0;
     paintReader();
   } catch (error) {
@@ -688,16 +695,17 @@ generateSingleReplacement.addEventListener('click', async () => {
   }
   generateSingleReplacement.disabled = true;
   document.getElementById('rebuild-full-proof').disabled = true;
-  replacementStatus.textContent = `Creating one replacement for ${page === 11 ? 'the coloring page' : pageNames[page]}…`;
+  const isColoring = page >= 11 && page <= 19;
+  replacementStatus.textContent = `Creating one replacement for ${isColoring ? `coloring page ${page}` : pageNames[page]}…`;
   try {
-    const singleDirection = page === 11
+    const singleDirection = isColoring
       ? `[COLORING] ${storyPromise} Coloring scene: ${story.slice(-150)}. ${artBrief}`
       : `${storyPromise} ${pageNames[page]}. Story context: ${story.slice(0, 140)}. ${artBrief} Keep the same hero, clothes, supporting characters, and story world. ${page === 5 ? 'Show a peaceful closing moment only. No new characters or unrelated scenery.' : ''}`;
     const response = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: singleDirection.slice(0, 320), title, heroImage, heroName: state.name }) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'The page replacement could not start.');
-    if (page === 11) {
-      coloringSceneArt = result.image;
+    if (isColoring) {
+      coloringSceneArt[page - 11] = result.image;
     } else {
       bookSceneArt[page] = result.image;
       if (page === 0) parentCoverArt.style.backgroundImage = `linear-gradient(180deg,rgba(22,47,77,0) 42%,rgba(22,47,77,.18)),url("${result.image}")`;
@@ -715,7 +723,11 @@ generateSingleReplacement.addEventListener('click', async () => {
   }
 });
 const coloringDialog = document.getElementById('coloring-dialog');
-document.getElementById('show-coloring').addEventListener('click', () => coloringDialog.showModal());
+document.getElementById('show-coloring').addEventListener('click', () => {
+  if (!hasCompleteProof()) { coverArtStatus.textContent = 'Finish creating the coloring pages before opening the preview.'; retryBookArt.hidden = false; return; }
+  coloringDialog.querySelector('.coloring-art').src = coloringSceneArt[0];
+  coloringDialog.showModal();
+});
 document.querySelector('.modal-close').addEventListener('click', () => coloringDialog.close());
 document.getElementById('print-coloring').addEventListener('click', () => window.print());
 const successDialog = document.getElementById('success-dialog');
@@ -746,7 +758,7 @@ document.getElementById('open-peecho-checkout').addEventListener('click', async 
   const link = document.getElementById('peecho-checkout-link');
   const title = document.getElementById('generated-story-title').textContent;
   const story = document.getElementById('generated-story-text').textContent;
-  if (bookSceneArt.length < 6 || !coloringSceneArt) {
+  if (!hasCompleteProof()) {
     printRouteStatus.textContent = 'Finish the full illustrated book before opening Peecho checkout.';
     return;
   }
@@ -785,7 +797,7 @@ document.getElementById('prepare-parent-proof').addEventListener('click', async 
 document.getElementById('admin-export-book').addEventListener('click', async () => {
   const status = document.getElementById('admin-export-status');
   const button = document.getElementById('admin-export-book');
-  if (bookSceneArt.length !== 6 || !coloringSceneArt) { status.textContent = 'Finish generating the illustrated book first.'; return; }
+  if (!hasCompleteProof()) { status.textContent = 'Finish generating the illustrated book first.'; return; }
   const password = window.prompt('Enter the administrator password to download the A4 review PDF.');
   if (!password) return;
   button.disabled = true;
