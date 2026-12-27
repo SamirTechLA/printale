@@ -508,9 +508,10 @@ function openProofDatabase() {
   });
 }
 async function saveProofArt() {
-  if (!bookSceneArt.length && !coloringSceneArt.length) return;
+  if (isStartingFresh || (!bookSceneArt.length && !coloringSceneArt.length)) return;
   try {
     const database = await openProofDatabase();
+    if (isStartingFresh) { database.close(); return; }
     const transaction = database.transaction(proofCache.store, 'readwrite');
     transaction.objectStore(proofCache.store).put({ identity: currentProofIdentity(), scenes: bookSceneArt, coloring: coloringSceneArt }, proofCache.key);
     transaction.oncomplete = () => database.close();
@@ -974,18 +975,32 @@ if (window.location.pathname === '/review') {
 syncPrintPreview();
 restoreProofArt();
 const startNewStory = document.getElementById('start-new-story');
-let resetArmed = false;
-startNewStory.addEventListener('click', () => {
-  if (!resetArmed) {
-    resetArmed = true;
-    startNewStory.textContent = 'Confirm: erase this book';
-    window.setTimeout(() => { resetArmed = false; startNewStory.textContent = 'Start a new story'; }, 6000);
-    return;
-  }
+startNewStory.addEventListener('click', async () => {
+  const messages = {
+    en: ['Start a new story? This will erase your current story and illustrations from this browser.', 'Could not clear the saved book. Close other PrinTale tabs and try again.'],
+    'pt-BR': ['Começar uma nova história? A história e as ilustrações atuais serão apagadas deste navegador.', 'Não foi possível apagar o livro salvo. Feche outras abas do PrinTale e tente novamente.'],
+    de: ['Eine neue Geschichte beginnen? Die aktuelle Geschichte und ihre Illustrationen werden aus diesem Browser gelöscht.', 'Das gespeicherte Buch konnte nicht gelöscht werden. Schließen Sie andere PrinTale-Tabs und versuchen Sie es erneut.'],
+    es: ['¿Empezar una historia nueva? Se borrarán la historia y las ilustraciones actuales de este navegador.', 'No se pudo borrar el libro guardado. Cierra las demás pestañas de PrinTale e inténtalo de nuevo.'],
+    it: ['Iniziare una nuova storia? La storia e le illustrazioni attuali verranno cancellate da questo browser.', 'Impossibile cancellare il libro salvato. Chiudi le altre schede PrinTale e riprova.'],
+  };
+  const [confirmMessage, errorMessage] = messages[websiteLanguageSelect.value] || messages.en;
+  if (!window.confirm(confirmMessage)) return;
   isStartingFresh = true;
-  localStorage.removeItem(cacheKeys.progress);
-  localStorage.removeItem(cacheKeys.cartoon);
-  localStorage.removeItem(cacheKeys.artwork);
-  if (window.indexedDB) window.indexedDB.deleteDatabase(proofCache.database);
-  window.location.replace(`${window.location.pathname}?new-story=${Date.now()}#create`);
+  startNewStory.disabled = true;
+  try {
+    if (window.indexedDB) await new Promise((resolve, reject) => {
+      const request = window.indexedDB.deleteDatabase(proofCache.database);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Book storage is open in another tab.'));
+    });
+    localStorage.removeItem(cacheKeys.progress);
+    localStorage.removeItem(cacheKeys.cartoon);
+    localStorage.removeItem(cacheKeys.artwork);
+    window.location.replace('/preview');
+  } catch {
+    isStartingFresh = false;
+    startNewStory.disabled = false;
+    window.alert(errorMessage);
+  }
 });
