@@ -11,6 +11,8 @@ test('a failed illustration can be retried without losing finished pages or mixi
   const nodes = {
     'generated-story-title': { textContent: 'New story' },
     'generated-story-text': { textContent: 'One. Two. Three. Four. Five.' },
+    'review-approved': { checked: true },
+    'open-peecho-checkout': { disabled: false },
   };
   const context = {
     document: { getElementById: (id) => nodes[id] },
@@ -24,6 +26,7 @@ test('a failed illustration can be retried without losing finished pages or mixi
     parentCoverArt: { style: {} }, storySceneArt: {}, readerSpread: 0,
     currentProofIdentity: () => JSON.stringify(['New story', nodes['generated-story-text'].textContent, 'Alex']),
     hasCompleteProof: () => false, setArtGenerationLock() {}, clearArtGenerationLock() {},
+    clearReviewApproval() { nodes['review-approved'].checked = false; nodes['open-peecho-checkout'].disabled = true; },
     syncPrintPreview() {}, saveProofArt() {}, paintReader() {}, showStep() {},
     fetch: async () => {
       calls += 1;
@@ -45,4 +48,6 @@ test('a failed illustration can be retried without losing finished pages or mixi
   assert.equal(context.bookSceneArt[1], 'data:image/png;base64,2');
   assert.equal(context.pendingProofArt, null);
   assert.equal(context.retryBookArt.hidden, true);
+  assert.equal(nodes['review-approved'].checked, false);
+  assert.equal(nodes['open-peecho-checkout'].disabled, true);
 });

@@ -209,6 +209,12 @@ document.querySelectorAll('[data-next]').forEach((button) => button.addEventList
     document.getElementById('retry-book-art').hidden = false;
     return;
   }
+  if (nextStep === 4) {
+    history.pushState({ printaleReview: true }, '', '/review');
+    document.body.classList.add('review-page');
+    clearReviewApproval();
+    return showStep(4);
+  }
   if (nextStep !== 3) return showStep(nextStep);
   const storyIdea = idea.value.trim() || `${state.name} solves the Missing Birthday Cake Mystery with a friendly dog and robot.`;
   button.disabled = true;
@@ -235,7 +241,18 @@ document.querySelectorAll('[data-next]').forEach((button) => button.addEventList
     .catch((error) => { status.textContent = error.message || 'Story generation could not start.'; })
     .finally(() => { clearArtGenerationLock(); button.disabled = false; button.innerHTML = 'Create their story <span>→</span>'; updateStoryCreationAvailability(); });
 }));
-document.querySelectorAll('[data-back]').forEach((button) => button.addEventListener('click', () => showStep(Number(button.dataset.back))));
+document.querySelectorAll('[data-back]').forEach((button) => button.addEventListener('click', () => {
+  if (document.body.classList.contains('review-page')) {
+    history.pushState({}, '', '/preview#create');
+    document.body.classList.remove('review-page');
+  }
+  showStep(Number(button.dataset.back));
+}));
+window.addEventListener('popstate', () => {
+  const reviewing = window.location.pathname === '/review';
+  document.body.classList.toggle('review-page', reviewing);
+  showStep(reviewing ? 4 : 3);
+});
 document.getElementById('friend-toggle').addEventListener('click', (event) => {
   state.friend = !state.friend;
   event.currentTarget.textContent = state.friend ? 'Friend added ✓' : 'Add friend';
@@ -473,6 +490,13 @@ function currentProofIdentity() {
 function hasCompleteProof() {
   return bookSceneArt.length === 6 && bookSceneArt.every((image) => typeof image === 'string' && image.startsWith('data:image/')) && coloringSceneArt.length === 9 && coloringSceneArt.every((image) => typeof image === 'string' && image.startsWith('data:image/'));
 }
+function clearReviewApproval() {
+  document.getElementById('review-approved').checked = false;
+  document.getElementById('open-peecho-checkout').disabled = true;
+  const link = document.getElementById('peecho-checkout-link');
+  link.hidden = true;
+  link.removeAttribute('href');
+}
 const proofCache = { database: 'storyspark-private-proof', store: 'book-art', key: 'current-proof' };
 function openProofDatabase() {
   return new Promise((resolve, reject) => {
@@ -676,6 +700,7 @@ async function createFullProof() {
     }
     bookSceneArt = pending.scenes.slice();
     coloringSceneArt = pending.coloring.slice();
+    clearReviewApproval();
     pendingProofArt = null;
     setArtGenerationLock(100, 'Your illustrated book is ready', 'Opening the parent preview…');
     parentCoverArt.style.backgroundImage = `linear-gradient(180deg,rgba(22,47,77,0) 42%,rgba(22,47,77,.18)),url("${bookSceneArt[0]}")`;
@@ -731,6 +756,7 @@ generateSingleReplacement.addEventListener('click', async () => {
     const response = await fetch('/api/generate-art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: singleDirection.slice(0, 320), title, heroImage, heroName: state.name }) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'The page replacement could not start.');
+    clearReviewApproval();
     if (isColoring) {
       coloringSceneArt[page - 11] = result.image;
     } else {
@@ -785,6 +811,10 @@ document.getElementById('open-peecho-checkout').addEventListener('click', async 
   const link = document.getElementById('peecho-checkout-link');
   const title = document.getElementById('generated-story-title').textContent;
   const story = document.getElementById('generated-story-text').textContent;
+  if (!document.getElementById('review-approved').checked) {
+    printRouteStatus.textContent = 'Please review and approve your book first.';
+    return;
+  }
   if (!hasCompleteProof()) {
     printRouteStatus.textContent = 'Finish the full illustrated book before opening Peecho checkout.';
     return;
@@ -801,7 +831,15 @@ document.getElementById('open-peecho-checkout').addEventListener('click', async 
     window.open(result.checkoutUrl, '_blank', 'noopener');
   } catch (error) {
     printRouteStatus.textContent = error.message || 'Peecho checkout could not be created.';
-  } finally { button.disabled = false; }
+  } finally { button.disabled = !document.getElementById('review-approved').checked; }
+});
+document.getElementById('review-approved').addEventListener('change', (event) => {
+  document.getElementById('open-peecho-checkout').disabled = !event.target.checked;
+  if (!event.target.checked) {
+    const link = document.getElementById('peecho-checkout-link');
+    link.hidden = true;
+    link.removeAttribute('href');
+  }
 });
 document.getElementById('prepare-parent-proof').addEventListener('click', async () => {
   const button = document.getElementById('prepare-parent-proof');
@@ -842,7 +880,6 @@ document.getElementById('admin-export-book').addEventListener('click', async () 
   } catch (error) { status.textContent = error.message || 'Could not generate the PDF.'; }
   finally { button.disabled = false; }
 });
-document.getElementById('complete-demo').addEventListener('click', () => successDialog.showModal());
 document.getElementById('close-success').addEventListener('click', () => successDialog.close());
 const flightPreviewButton = document.getElementById('preview-flight');
 flightPreviewButton.addEventListener('click', () => {
@@ -926,6 +963,10 @@ document.addEventListener('input', () => window.setTimeout(saveProgress, 0));
 document.addEventListener('change', () => window.setTimeout(saveProgress, 0));
 document.addEventListener('click', () => window.setTimeout(saveProgress, 0));
 restoreProgress();
+if (window.location.pathname === '/review') {
+  document.body.classList.add('review-page');
+  showStep(4);
+}
 syncPrintPreview();
 restoreProofArt();
 const startNewStory = document.getElementById('start-new-story');

@@ -156,6 +156,7 @@ async function peechoOfferingCheck() {
 
 async function createPeechoCheckout(payload) {
   const config = peechoConfig();
+  if (config.environment !== 'sandbox') throw new Error('Live Peecho checkout is not available yet. Use sandbox for testing.');
   if (!Number.isFinite(config.width) || !Number.isFinite(config.height) || !Number.isInteger(config.pages) || config.pages < 20) throw new Error('Set a valid Peecho book size and page count (at least 20 pages) in .env.');
   if (config.width !== 210 || config.height !== 297) throw new Error('The storybook uses A4 portrait. Configure the Peecho offering for 210 × 297 mm before opening checkout.');
   if (config.pages !== 20) throw new Error('The storybook contains 20 pages. Set PEECHO_BOOK_PAGE_COUNT=20 for this offering.');
@@ -343,7 +344,7 @@ async function createCartoonHero(imageDataUrl) {
 
 createServer(async (request, response) => {
   const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
-  const privateStudioRequest = url.pathname === '/preview' || url.pathname === '/index.html';
+  const privateStudioRequest = url.pathname === '/preview' || url.pathname === '/review' || url.pathname === '/index.html';
   const peechoWebhookRequest = url.pathname === '/api/peecho/webhook';
   const publicPeechoFileRequest = url.pathname.startsWith('/outputs/peecho/');
   const protectedApiRequest = (url.pathname.startsWith('/api/') && !peechoWebhookRequest) || (url.pathname.startsWith('/outputs/') && !publicPeechoFileRequest);
