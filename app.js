@@ -45,28 +45,14 @@ function clearArtGenerationLock() {
   artGenerationOverlay.hidden = true;
   document.body.classList.remove('art-generation-active');
 }
-const translationCache = new Map();
-const protectedTranslationSelectors = '#generated-story-title,#generated-story-text,#generated-story-heading,#story-idea-text,.hero-name,#custom-hero-name,#custom-hero-name + *,.avatar-choice,.pill,#voice-story-idea,#custom-hero-name,#print-book-title,#print-page-title,#print-page-copy';
-const interfaceTextNodes = [...document.querySelectorAll('header, main, footer')].flatMap((root) => [...root.childNodes]).flatMap(function collect(node) {
+const protectedTranslationSelectors = '#generated-story-title,#generated-story-text,#generated-story-heading,#story-idea-text,.hero-name,#custom-hero-name,#custom-hero-name + *,.avatar-choice,.pill,#voice-story-idea,#website-language,#story-language,#print-book-title,#print-page-title,#print-page-copy,#reader-left,#reader-right,[role="status"],#cover-art-status,#print-route-status,#replacement-status,#voice-story-status,#photo-cartoon-status,#art-generation-overlay';
+const interfaceTextNodes = [...document.querySelectorAll('header, main, footer, dialog')].flatMap((root) => [...root.childNodes]).flatMap(function collect(node) {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim() ? [node] : [];
-  if (node.nodeType !== Node.ELEMENT_NODE || node.matches('script,style,option,textarea,input') || node.closest(protectedTranslationSelectors)) return [];
+  if (node.nodeType !== Node.ELEMENT_NODE || node.matches('script,style,textarea,input') || node.closest(protectedTranslationSelectors)) return [];
   return [...node.childNodes].flatMap(collect);
 }).filter((node) => node.parentElement && !node.parentElement.closest(protectedTranslationSelectors));
 const interfaceSource = interfaceTextNodes.map((node) => node.textContent);
-async function translateWebsite(language) {
-  if (language === 'en') { interfaceTextNodes.forEach((node, index) => { node.textContent = interfaceSource[index]; }); return; }
-  const cached = translationCache.get(language) || JSON.parse(localStorage.getItem(`storyspark-interface-${language}`) || 'null');
-  if (cached && cached.length === interfaceTextNodes.length) { interfaceTextNodes.forEach((node, index) => { node.textContent = cached[index]; }); return; }
-  document.body.classList.add('is-translating');
-  try {
-    const response = await fetch('/api/translate-interface', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, texts: interfaceSource }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Website translation could not start.');
-    translationCache.set(language, result.texts); localStorage.setItem(`storyspark-interface-${language}`, JSON.stringify(result.texts));
-    interfaceTextNodes.forEach((node, index) => { node.textContent = result.texts[index]; });
-  } catch (error) { console.warn(error); }
-  finally { document.body.classList.remove('is-translating'); }
-}
+const interfaceLastRendered = interfaceSource.slice();
 languageSelect.value = state.language;
 const websiteLanguage = localStorage.getItem('storyspark-website-language') || 'en';
 websiteLanguageSelect.value = websiteLanguage;
@@ -93,38 +79,72 @@ const websiteCopySelectors = [
 ].join(',');
 const websiteCopyNodes = [...document.querySelectorAll(websiteCopySelectors)].filter((element) => !element.closest('#generated-story-heading,#generated-story-title,#generated-story-text,#story-idea-text,.hero-name,.avatar-choice,.pill,#parent-cover-title,#print-book-title,#print-page-title,#print-page-copy,#reader-left-title,#reader-right-title,#reader-right-copy'));
 const websiteCopySource = websiteCopyNodes.map((element) => element.textContent.trim());
-async function translateWebsiteCopy(language) {
-  if (language === 'en') { websiteCopyNodes.forEach((element, index) => { element.textContent = websiteCopySource[index]; }); return; }
-  const cacheKey = `storyspark-website-copy-v7-${language}`;
-  const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-  const translated = cached && cached.length === websiteCopyNodes.length ? cached : await fetch('/api/translate-interface', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, texts: websiteCopySource }) }).then(async (response) => { const result = await response.json(); if (!response.ok) throw new Error(result.error); localStorage.setItem(cacheKey, JSON.stringify(result.texts)); return result.texts; });
-  websiteCopyNodes.forEach((element, index) => { element.textContent = translated[index]; });
-}
 let websiteTranslationRun = 0;
+const interfaceTranslationCache = new Map();
+function renderInterfaceTranslation(index, value) {
+  const node = interfaceTextNodes[index];
+  if (!node.isConnected || node.textContent !== interfaceLastRendered[index]) return;
+  node.textContent = value;
+  interfaceLastRendered[index] = value;
+}
+function loadInterfaceCache(language) {
+  if (interfaceTranslationCache.has(language)) return interfaceTranslationCache.get(language);
+  let cached = {};
+  try { cached = JSON.parse(localStorage.getItem(`printale-interface-v1-${language}`) || '{}'); } catch { /* Storage is optional. */ }
+  if (!cached || typeof cached !== 'object' || Array.isArray(cached)) cached = {};
+  interfaceTranslationCache.set(language, cached);
+  return cached;
+}
+async function translateWebsiteCopy(language, run) {
+  if (language === 'en') { interfaceSource.forEach((text, index) => renderInterfaceTranslation(index, text)); return; }
+  const cache = loadInterfaceCache(language);
+  const missing = new Map();
+  interfaceSource.forEach((text, index) => {
+    if (typeof cache[text] === 'string') renderInterfaceTranslation(index, cache[text]);
+    else {
+      if (!missing.has(text)) missing.set(text, []);
+      missing.get(text).push(index);
+    }
+  });
+  const entries = [...missing.entries()];
+  const chunks = Array.from({ length: Math.ceil(entries.length / 30) }, (_, index) => entries.slice(index * 30, (index + 1) * 30));
+  const results = await Promise.allSettled(chunks.map(async (chunk) => {
+    const response = await fetch('/api/translate-interface', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, texts: chunk.map(([text]) => text) }) });
+    const result = await response.json();
+    if (!response.ok || !Array.isArray(result.texts) || result.texts.length !== chunk.length || result.texts.some((text) => typeof text !== 'string')) throw new Error(result.error || 'Translation unavailable.');
+    chunk.forEach(([source, indexes], index) => {
+      cache[source] = result.texts[index];
+      if (run === websiteTranslationRun) indexes.forEach((nodeIndex) => renderInterfaceTranslation(nodeIndex, result.texts[index]));
+    });
+    try { localStorage.setItem(`printale-interface-v1-${language}`, JSON.stringify(cache)); } catch { /* Keep the in-memory cache. */ }
+  }));
+  if (results.some((result) => result.status === 'rejected')) throw new Error('Some translations could not be loaded.');
+}
 async function applyWebsiteLanguage(language) {
   const run = ++websiteTranslationRun;
   websiteLanguageSelect.value = language;
-  localStorage.setItem('storyspark-website-language', language);
+  document.documentElement.lang = language;
+  updateLanguagePickerLabels(language);
+  document.body.classList.add('is-translating');
   try {
-    await translateWebsiteCopy(language);
+    await translateWebsiteCopy(language, run);
     if (run !== websiteTranslationRun) return;
-    document.documentElement.lang = language;
-    updateLanguagePickerLabels(language);
+    localStorage.setItem('storyspark-website-language', language);
   } catch {
     if (run !== websiteTranslationRun) return;
     websiteLanguageSelect.value = 'en';
     localStorage.setItem('storyspark-website-language', 'en');
     document.documentElement.lang = 'en';
-    await translateWebsiteCopy('en');
+    await translateWebsiteCopy('en', run);
     updateLanguagePickerLabels('en');
+  } finally {
+    if (run === websiteTranslationRun) document.body.classList.remove('is-translating');
   }
 }
 websiteLanguageSelect.addEventListener('change', () => applyWebsiteLanguage(websiteLanguageSelect.value));
 // A saved website choice must translate the page again after a refresh. Previously
 // the picker displayed the saved language while the page stayed in English.
-if (websiteLanguage !== 'en') {
-  window.addEventListener('load', () => applyWebsiteLanguage(websiteLanguage), { once: true });
-}
+if (websiteLanguage !== 'en') applyWebsiteLanguage(websiteLanguage);
 const panels = [...document.querySelectorAll('.builder-panel')];
 const progressItems = [...document.querySelectorAll('.progress-item')];
 const heroNameNodes = document.querySelectorAll('.hero-name');
