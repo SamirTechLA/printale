@@ -782,7 +782,11 @@ document.getElementById('show-coloring').addEventListener('click', () => {
   coloringDialog.showModal();
 });
 document.querySelector('.modal-close').addEventListener('click', () => coloringDialog.close());
-document.getElementById('print-coloring').addEventListener('click', () => window.print());
+window.addEventListener('afterprint', () => document.body.classList.remove('printing-bonus-coloring'));
+document.getElementById('print-coloring').addEventListener('click', () => {
+  document.body.classList.add('printing-bonus-coloring');
+  window.print();
+});
 const successDialog = document.getElementById('success-dialog');
 const printRouteStatus = document.getElementById('print-route-status');
 document.getElementById('prepare-print-package').addEventListener('click', async () => {

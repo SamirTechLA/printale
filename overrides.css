@@ -41,3 +41,19 @@
 
 /* A dedicated book-review view, preserving the current book in the same session. */
 body.review-page .announcement,body.review-page .site-header nav,body.review-page .header-cta,body.review-page main>section:not(.studio),body.review-page .studio-heading,body.review-page .progress{display:none}body.review-page .studio{padding:35px max(24px,calc((100% - 1040px)/2)) 70px;min-height:75vh}body.review-page .builder-shell{display:block;background:transparent;border:0;box-shadow:none;overflow:visible}body.review-page .builder-panel.active{padding:30px 38px;background:#fffdf8;border:1px solid #e6e0d3;border-radius:18px;box-shadow:0 12px 35px #1734520d}body.review-page .builder-panel[data-panel="4"]>h3{font-size:clamp(30px,4vw,42px)}body.review-page .site-header{max-width:1090px}.review-checkout{display:flex;flex-direction:column;align-items:flex-start;gap:13px;padding:20px;border:1px solid #dcebe3;border-radius:12px;background:#fffdf8}.review-checkout h4{font-size:19px;margin:0}.review-checkout>p{margin:0}.review-checkout .review-approval{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--ink);font-weight:600;line-height:1.45;cursor:pointer}.review-approval input{margin-top:3px;accent-color:var(--coral)}.review-checkout .button:disabled,.review-checkout .button:disabled:hover{background:#c8d0d2;color:#65737a;cursor:not-allowed;box-shadow:none;transform:none}.review-checkout a[hidden]{display:none}@media(max-width:620px){body.review-page .studio{padding:16px 14px 40px}body.review-page .builder-panel.active{padding:22px 18px}.review-checkout{padding:16px}.review-checkout .button{width:100%}}
+.coloring-print-sheet{display:flex;flex-direction:column;align-items:center;gap:12px;background:#fff}
+.coloring-print-logo{display:block;width:min(180px,70%);height:auto;object-fit:contain}
+
+@media print {
+  @page { size:A4 portrait; margin:0; }
+  body.printing-bonus-coloring { margin:0!important; padding:0!important; background:#fff!important; }
+  body.printing-bonus-coloring > :not(#coloring-dialog) { display:none!important; }
+  body.printing-bonus-coloring #coloring-dialog { display:block!important; position:static!important; width:210mm!important; height:297mm!important; max-width:none!important; max-height:none!important; margin:0!important; padding:0!important; border:0!important; box-shadow:none!important; overflow:hidden!important; }
+  body.printing-bonus-coloring #coloring-dialog::backdrop { display:none!important; }
+  body.printing-bonus-coloring #coloring-dialog .modal-close,
+  body.printing-bonus-coloring .coloring-modal > div:first-child { display:none!important; }
+  body.printing-bonus-coloring .coloring-modal { display:block!important; padding:0!important; }
+  body.printing-bonus-coloring .coloring-print-sheet { box-sizing:border-box; width:210mm; height:297mm; padding:10mm 10mm 5mm; gap:5mm; overflow:hidden; background:#fff; }
+  body.printing-bonus-coloring .coloring-print-logo { width:60mm; height:20mm; flex:none; object-fit:contain; filter:grayscale(1) brightness(0); }
+  body.printing-bonus-coloring .coloring-art { width:190mm; height:257mm; max-height:none; flex:none; object-fit:contain; background:#fff; border:0; border-radius:0; }
+}
