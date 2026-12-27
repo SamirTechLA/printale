@@ -573,10 +573,12 @@ function coloringLineArt() {
 function paintReader() {
   const spread = readerSpreads()[readerSpread];
   const paintPage = (element, page) => {
-    element.innerHTML = page.coloring ? (page.coloringArt ? `<img class="generated-coloring-art" src="${page.coloringArt}" alt="Outline coloring illustration from the story" />` : coloringLineArt()) : page.art ? '' : `<span class="reader-page-no">${page.label}</span><b>${page.title}</b>${page.copy ? `<p>${page.copy}</p>` : `<i>${page.caption || ''}</i>`}`;
+    const interiorArt = page.art && page.label !== '01 · COVER' && !page.backCover;
+    element.innerHTML = page.coloring ? (page.coloringArt ? `<img class="generated-coloring-art" src="${page.coloringArt}" alt="Outline coloring illustration from the story" />` : coloringLineArt()) : interiorArt ? `<img class="generated-story-art" src="${page.art}" alt="Illustration from the story" />` : page.art ? '' : `<span class="reader-page-no">${page.label}</span><b>${page.title}</b>${page.copy ? `<p>${page.copy}</p>` : `<i>${page.caption || ''}</i>`}`;
     element.classList.toggle('reader-coloring', Boolean(page.coloring));
     element.classList.toggle('reader-back', Boolean(page.backCover));
-    if (page.art) {
+    element.classList.toggle('reader-illustration', Boolean(interiorArt));
+    if (page.art && !interiorArt) {
       element.style.backgroundImage = `linear-gradient(180deg,rgba(22,47,77,.03) 35%,rgba(22,47,77,.34)),url("${page.art}")`;
       element.style.color = '#fffdf2';
     } else {

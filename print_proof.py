@@ -1,5 +1,5 @@
 import base64, io, json, os, sys
-from reportlab.lib.colors import HexColor
+from reportlab.lib.colors import HexColor, white
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -53,9 +53,9 @@ def image(data):
     try: return ImageReader(io.BytesIO(base64.b64decode(data.split(',', 1)[1])))
     except Exception: return None
 
-def begin_page():
+def begin_page(background=cream):
     # Use a fixed-width coordinate system while respecting the actual page ratio.
-    book.setFillColor(cream)
+    book.setFillColor(background)
     book.rect(0, 0, page_width, page_height, fill=1, stroke=0)
     scale = page_width / 576
     book.scale(scale, scale)
@@ -90,11 +90,18 @@ def cover(page, heading, copy='', art=''):
     book.setFillColor(coral); book.setFont(bold_font_name, 8); book.drawRightString(540, 28, label)
     book.showPage()
 
-def art_page(art):
+def art_page(art, coloring=False):
     # Artwork pages stay clean: the story appears only on the facing text page.
-    height = begin_page()
+    begin_page(white if coloring else cream)
     pic = image(art)
-    if pic: book.drawImage(pic, 36, 36, 504, height - 72, preserveAspectRatio=True, anchor='c', mask='auto')
+    if pic:
+        # A4: 190 x 287 mm centered, leaving 10 mm side and 5 mm top/bottom margins.
+        # The source fits inside the area without cropping or stretching.
+        scale = page_width / 576
+        x = (page_width - 190 * mm) / (2 * scale)
+        y = (page_height - 287 * mm) / (2 * scale)
+        book.drawImage(pic, x, y, 190 * mm / scale, 287 * mm / scale,
+                       preserveAspectRatio=True, anchor='c', mask='auto')
     book.showPage()
 
 title = payload.get('title', 'A PrinTale adventure')
@@ -114,6 +121,6 @@ coloring_pages = payload.get('coloring') or []
 if not isinstance(coloring_pages, list) or len(coloring_pages) != 9:
     raise ValueError('A complete book requires nine coloring pages.')
 for coloring in coloring_pages:
-    art_page(coloring)
+    art_page(coloring, coloring=True)
 cover('20 · BACK COVER', 'The end - and the next adventure', 'A PrinTale keepsake for ' + hero, scenes[5] if len(scenes)>5 else '')
 book.save()
